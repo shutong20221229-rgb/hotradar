@@ -215,6 +215,8 @@ body.m #app{max-width:390px;border-left:1px solid var(--line);border-right:1px s
 .c2{background:rgba(255,138,61,.22);color:#ffc39a}
 .c3{background:rgba(255,138,61,.38);color:#ffdcc4}
 .c4{background:rgba(255,91,46,.62);color:#fff}
+/* 合计列/行：不做热力填色，避免被读成普通数据格 */
+.matrix .sum{color:var(--muted);background:var(--surface-2);font-family:var(--mono)}
 
 /* matrix: keep it readable on narrow screens instead of overflowing the page */
 .matrix-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
@@ -358,9 +360,7 @@ body.m .tabbar svg{width:19px;height:19px}
   .bar-list .bl{grid-template-columns:56px minmax(0,1fr) 40px}
 
   .matrix th,.matrix td{padding:6px 5px;font-size:11px}
-  /* 20 列在 390px 下即使 sticky 也读不动：只保留前 7 域 + 合计列 */
-  .matrix th:nth-child(n+9):not(:last-child),
-  .matrix td:nth-child(n+9):not(:last-child){display:none}
+  /* 列数收敛交给 JS 的 fitColumns()：CSS 裁列会让合计与可见列不符 */
   .cell{width:26px;height:22px;font-size:10px}
   .tb th:nth-child(3),.tb td:nth-child(3){display:none}
 

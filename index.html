@@ -107,14 +107,15 @@
 
   document.getElementById('kpis').innerHTML = `
     <div class="kpi"><div class="k">事件簇总数</div><div class="v">${st.totalClusters}</div><div class="d">${st.totalItems} 条原始条目聚合</div></div>
-    <div class="kpi"><div class="k">破圈率</div><div class="v">${breakoutRate}%</div><div class="d">破圈 ${st.breakout} · 跨平台 ${st.cross}</div></div>
+    <div class="kpi"><div class="k">破圈率</div><div class="v">${breakoutRate}%</div><div class="d">破圈 ${st.breakout} · 跨平台(恰 2 平台) ${st.cross}</div></div>
     <div class="kpi"><div class="k">计算时延</div><div class="v">${s.buildMs}<small>ms</small></div><div class="d">单轮采集→出榜</div></div>
     <div class="kpi"><div class="k">采集健康度</div><div class="v">${okP}/${st.platformsTotal}</div><div class="d ${okP < st.platformsTotal ? 'down' : ''}">${okP < st.platformsTotal ? '有平台缺失' : '全部平台正常'}</div></div>
   `;
 
   document.getElementById('nAll').textContent = st.totalClusters;
   document.getElementById('nRise').textContent = String((s.changes && s.changes.risers || []).length).padStart(2, '0');
-  document.getElementById('nCross').textContent = st.breakout + st.cross;
+  // 侧栏「跨平台共识」= 跨平台总数（>=2 平台）= 破圈 + 恰好两个平台，不再用加法凑
+  document.getElementById('nCross').textContent = st.multi != null ? st.multi : st.breakout + st.cross;
   document.getElementById('footModel').textContent = `${s.meta.scoreModel} · 覆盖 ${s.meta.weights.coverage * 100}% / 最佳项 ${s.meta.weights.best * 100}% / 位次均值 ${s.meta.weights.rankAvg * 100}% / 加权热度 ${s.meta.weights.hot * 100}%`;
 
   document.getElementById('railDomains').innerHTML =

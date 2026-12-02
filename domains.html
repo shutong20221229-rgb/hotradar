@@ -45,6 +45,7 @@
           </div>
           <div class="panel-b">
             <div class="matrix-wrap"><table class="matrix" id="matrix"></table></div>
+            <div id="matrixNote" style="display:none;font-size:11px;color:var(--muted);margin-top:8px"></div>
             <div style="font-size:11px;color:var(--muted);margin-top:10px">
               读法：横向看谁在领跑，纵向看同一事件在哪些平台缺席。缺席本身就是信息——
               <b style="color:#c9d1e0">单平台霸榜 = 局部热闹</b>。
@@ -128,14 +129,76 @@
 
   const maxCell = Math.max(1, ...Object.values(counts).flatMap(r => Object.values(r)));
   const cls = v => v === 0 ? 'c0' : v <= Math.max(1, maxCell * 0.2) ? 'c1' : v <= maxCell * 0.45 ? 'c2' : v <= maxCell * 0.7 ? 'c3' : 'c4';
-  document.getElementById('matrix').innerHTML =
-    `<tr><th>平台</th>${cols.map(d => `<th title="${esc(d.name)}">${esc(d.name.slice(0, 4))}</th>`).join('')}<th>合计</th></tr>` +
-    s.platforms.map(p => {
-      const row = cols.map(d => counts[p.id][d.id]);
-      const sum = row.reduce((a, b) => a + b, 0);
-      return `<tr><td>${esc(p.name)}</td>${row.map(v => `<td class="${cls(v)}"><b>${v || '·'}</b></td>`).join('')}<td style="color:var(--muted)">${sum}</td></tr>`;
-    }).join('') +
-    `<tr><td style="color:var(--muted)">合计</td>${cols.map(d => `<td style="color:var(--muted)">${counts ? s.platforms.reduce((a, p) => a + counts[p.id][d.id], 0) : 0}</td>`).join('')}<td style="color:var(--muted)">${inDomain.length}</td></tr>`;
+
+  /* 矩阵：列数由可用宽度决定，合计只统计「当前可见列」。
+     不能用 CSS 裁列：裁了 DOM 但合计仍按全量求和，会出现
+     「可见 7 域相加 21 / 合计 49」这种自相矛盾（t1 复验发现）。 */
+  const wrap = document.querySelector('.matrix-wrap');
+  const tbl = document.getElementById('matrix');
+  const noteEl = document.getElementById('matrixNote');
+
+  function paint(list) {
+    const colSum = (id) => s.platforms.reduce((a, p) => a + counts[p.id][id], 0);
+    const grandTotal = list.reduce((a, d) => a + colSum(d.id), 0);
+    tbl.innerHTML =
+      `<tr><th>平台</th>${list.map(d => `<th title="${esc(d.name)}">${esc(d.name.slice(0, 4))}</th>`).join('')}<th>合计</th></tr>` +
+      s.platforms.map(p => {
+        const row = list.map(d => counts[p.id][d.id]);
+        const sum = row.reduce((a, b) => a + b, 0);
+        return `<tr><td>${esc(p.name)}</td>${row.map(v => `<td class="${cls(v)}"><b>${v || '·'}</b></td>`).join('')}<td class="sum">${sum}</td></tr>`;
+      }).join('') +
+      `<tr><td class="sum">合计</td>${list.map(d => `<td class="sum">${colSum(d.id)}</td>`).join('')}<td class="sum">${grandTotal}</td></tr>`;
+  }
+
+  // 先全量渲染量出自然宽度，再按容器宽度决定保留几列
+  function fitColumns() {
+    paint(cols);
+    tbl.style.width = 'max-content';
+    tbl.style.tableLayout = 'auto';
+    const cells = [...tbl.rows[0].cells];
+    const firstW = cells[0].offsetWidth;
+    const sumW = cells[cells.length - 1].offsetWidth;
+    let cellW = 0;
+    for (const c of cells.slice(1, -1)) cellW = Math.max(cellW, c.offsetWidth);
+    tbl.style.width = '';
+    tbl.style.tableLayout = '';
+
+    const avail = wrap.clientWidth - firstW - sumW - 2;
+    // 逐列累加真实宽度，而不是「最大单元格宽 × 列数」：
+    // 领域列宽差异很大（2 字 vs 4 字），取最大值会把 17 列压缩成 14 列。
+    let n = 0, used = 0;
+    for (const c of cells.slice(1, -1)) {
+      if (used + c.offsetWidth > avail) break;
+      used += c.offsetWidth;
+      n++;
+    }
+    // 若一列都放不下（极端窄屏），至少保留 3 列
+    if (n === 0) n = Math.min(3, cols.length);
+    // 容差：剩余列仅超出一点点时整表放入（auto 布局会把每列压窄几像素），
+    // 避免宽屏只剩 1 列显示不下的尴尬
+    if (n < cols.length) {
+      const rest = cells.slice(1 + n, -1).reduce((a, c) => a + c.offsetWidth, 0);
+      if (used + rest <= avail + 28) n = cols.length;
+    }
+    n = Math.min(cols.length, n);
+
+    if (n < cols.length) {
+      paint(cols.slice(0, n));
+      if (noteEl) {
+        noteEl.textContent = `窄屏仅显示前 ${n} 个领域（共 ${cols.length} 个），合计为可见列之和。`;
+        noteEl.style.display = '';
+      }
+    } else {
+      if (noteEl) noteEl.style.display = 'none';
+    }
+  }
+
+  fitColumns();
+  let rzTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(rzTimer);
+    rzTimer = setTimeout(fitColumns, 180);
+  });
 
   /* 列表 */
   let sortKey = 'score';
