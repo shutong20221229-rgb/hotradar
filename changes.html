@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HotRadar · 榜单变化</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<div id="app">
+  <main class="main">
+    <div class="page-head">
+      <div>
+        <h1>榜单变化</h1>
+        <div class="sub">跃升 / 回落 / 新上榜 · 按真实相邻采样点计算，不补零</div>
+      </div>
+      <div class="right">
+        <div class="seg desk-only-flex" id="winsel">
+          <button class="on" data-w="prev">Δ 上一轮</button>
+          <button data-w="1h">Δ 1h</button>
+          <button data-w="24h">Δ 24h</button>
+        </div>
+        <a class="btn sm" href="index.html">回主榜</a>
+      </div>
+    </div>
+
+    <div id="status"></div>
+    <div class="kpis" id="kpis"></div>
+
+    <div class="split">
+      <aside class="rail">
+        <h4>子榜</h4>
+        <ul id="railSubs"></ul>
+        <h4>口径</h4>
+        <ul>
+          <li><a class="on" href="#" data-w="prev">上一轮（快）</a></li>
+          <li><a href="#" data-w="1h">1 小时（中）</a></li>
+          <li><a href="#" data-w="24h">24 小时（稳）</a></li>
+        </ul>
+        <div class="divider"></div>
+        <p class="note">两个口径结论经常相反：轮次级抓瞬时异动，24h 级看真实趋势。<b style="color:#c9d1e0">口径必须标注</b>，否则用户会误读。</p>
+      </aside>
+
+      <div>
+        <div class="panel">
+          <div class="panel-h">
+            <h3>🔥 跃升榜</h3><span class="hint">名次上升 ≥3 位</span>
+            <div class="right"><span class="tag" id="winTag">Δ 上一轮</span></div>
+          </div>
+          <div class="panel-b flush" id="risers"></div>
+        </div>
+
+        <div class="panel section-gap">
+          <div class="panel-h"><h3>位次迁移图</h3><span class="hint">左=参照位次，右=当前位次，越陡变化越大</span></div>
+          <div class="panel-b">
+            <div id="ladder"></div>
+            <div class="chart-legend">
+              <span><i style="background:#3ddc97"></i>上升</span>
+              <span><i style="background:#ff6b81"></i>回落</span>
+              <span><i style="background:#a78bfa"></i>新上榜</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid2 section-gap">
+          <div class="panel">
+            <div class="panel-h"><h3>❄️ 回落榜</h3><span class="hint">名次下降 ≥3 位</span></div>
+            <div class="panel-b flush" id="fallers"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-h"><h3>🆕 新上榜</h3><span class="hint">本轮首次出现</span></div>
+            <div class="panel-b flush" id="news"></div>
+          </div>
+        </div>
+
+        <div class="foot">
+          <span id="footWin">对比基准：—</span>
+          <span>缺失平台不补 0，直接从榜单剔除</span>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="assets/app.js"></script>
+<script>
+(async function () {
+  await HR.load();
+  mount('变化');
+  if (!HR.ok) {
+    document.getElementById('risers').innerHTML = failBanner() + emptyState('暂无数据', '');
+    return;
+  }
+  document.getElementById('status').innerHTML = statusBanner();
+
+  const clusters = HR.snap.clusters;
+
+  // 取每个主题在某口径下的参照位次
+  function refRank(c, win) {
+    const pts = HR.points(c.trendKey);
+    if (!pts.length) return null;
+    if (win === 'prev') return pts.length >= 2 ? pts[pts.length - 2].r : null;
+    const ms = win === '1h' ? 3600e3 : 24 * 3600e3;
+    if (Date.now() - pts[0].t < ms) return null;  // 还没攒够这么长的历史，不编造
+    const target = Date.now() - ms;
+    let best = null;
+    for (const p of pts) if (p.t <= target) best = p;
+    return best ? best.r : null;
+  }
+
+  function compute(win) {
+    const risers = [], fallers = [], news = [];
+    clusters.forEach(c => {
+      const pts = HR.points(c.trendKey);
+      const from = refRank(c, win);
+      if (from == null) {
+        if (win === 'prev' && pts.length === 1) news.push({ c, rank: c.rank });
+        return;
+      }
+      const d = from - c.rank;
+      if (d >= 3) risers.push({ c, from, to: c.rank, d });
+      else if (-d >= 3) fallers.push({ c, from, to: c.rank, d });
+    });
+    risers.sort((a, b) => b.d - a.d);
+    fallers.sort((a, b) => a.d - b.d);
+    news.sort((a, b) => a.rank - b.rank);
+    return { risers, fallers, news };
+  }
+
+  const winLabel = w => w === 'prev' ? 'Δ 上一轮' : w === '1h' ? 'Δ 1h' : 'Δ 24h';
+  let win = 'prev';
+
+  function moveRow(x, dir) {
+    const col = dir === 'up' ? 'var(--rise)' : 'var(--fall)';
+    return `<a class="row" href="topic.html?k=${encodeURIComponent(x.c.trendKey)}" style="grid-template-columns:minmax(0,1fr) 120px 54px">
+      <div class="tk">
+        <div class="t-title">${esc(x.c.title)} <span class="tier ${x.c.tier}">${x.c.tier}</span></div>
+        <div class="t-meta">${esc(x.c.domainName)} · Heat ${one(x.c.score)}</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11.5px;color:var(--muted)">
+        <span>#${x.from}</span><span style="color:var(--line-strong)">→</span><span style="color:${col};font-size:13px;font-weight:600">#${x.to}</span>
+      </div>
+      <div style="text-align:right;font-family:var(--mono);font-size:13px;font-weight:650;color:${col}">${dir === 'up' ? '↑' : '↓'}${Math.abs(x.d)}</div>
+    </a>`;
+  }
+
+  function ladder(data) {
+    const rows = [
+      ...data.risers.slice(0, 4).map(x => ({ ...x, dir: 'up' })),
+      ...data.fallers.slice(0, 3).map(x => ({ ...x, dir: 'down' })),
+      ...data.news.slice(0, 2).map(x => ({ from: 80, to: x.rank, title: x.c.title, dir: 'new', trendKey: x.c.trendKey })),
+    ];
+    if (!rows.length) return emptyState('暂无可绘制的位次迁移', '需要至少两轮采样才有多事件位次变化。');
+    const W = 720, H = Math.max(220, rows.length * 36 + 34), lx = 130, rx = W - 150;
+    const scale = r => 14 + (r / 90) * (H - 34);
+    let g = `<text x="${lx}" y="13" text-anchor="middle" font-size="10" fill="#6b7487">参照</text>
+             <text x="${rx}" y="13" text-anchor="middle" font-size="10" fill="#6b7487">当前</text>`;
+    rows.forEach(x => {
+      const y1 = scale(x.from), y2 = scale(x.to);
+      const col = x.dir === 'up' ? '#3ddc97' : x.dir === 'down' ? '#ff6b81' : '#a78bfa';
+      g += `<path d="M${lx + 32} ${y1} C ${(lx + rx) / 2} ${y1}, ${(lx + rx) / 2} ${y2}, ${rx - 16} ${y2}" fill="none" stroke="${col}" stroke-width="1.5" opacity=".55"/>`;
+      g += `<circle cx="${lx + 32}" cy="${y1}" r="2.6" fill="#4a5265"/><circle cx="${rx - 16}" cy="${y2}" r="3" fill="${col}"/>`;
+      g += `<text x="${lx + 24}" y="${y1 + 3.5}" text-anchor="end" font-size="10" fill="#7c869b" font-family="var(--mono)">#${x.from}</text>`;
+      g += `<text x="${rx - 8}" y="${y2 + 3.5}" font-size="10" fill="${col}" font-family="var(--mono)">#${x.to}</text>`;
+      g += `<text x="4" y="${y2 + 3.5}" font-size="10.5" fill="#aab3c6">${esc((x.title || '').slice(0, 15))}</text>`;
+    });
+    return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px" preserveAspectRatio="xMidYMid meet">${g}</svg>`;
+  }
+
+  function render() {
+    const data = compute(win);
+    const maxRise = data.risers[0] ? data.risers[0].d : 0;
+    const maxFall = data.fallers[0] ? Math.abs(data.fallers[0].d) : 0;
+    const ptsAll = clusters.map(c => HR.points(c.trendKey).length);
+    const maxSamples = Math.max(...ptsAll, 0);
+
+    document.getElementById('winTag').textContent = winLabel(win);
+    document.getElementById('footWin').textContent = `对比基准：${winLabel(win)} · 本轮采样点最多 ${maxSamples} 个`;
+    document.getElementById('kpis').innerHTML = `
+      <div class="kpi"><div class="k">跃升 ≥3 位</div><div class="v" style="color:var(--rise)">${data.risers.length}</div><div class="d">最高 ↑${maxRise} 位</div></div>
+      <div class="kpi"><div class="k">回落 ≥3 位</div><div class="v" style="color:var(--fall)">${data.fallers.length}</div><div class="d">最高 ↓${maxFall} 位</div></div>
+      <div class="kpi"><div class="k">新上榜</div><div class="v" style="color:var(--violet)">${data.news.length}</div><div class="d">本轮首次出现</div></div>
+      <div class="kpi"><div class="k">采样深度</div><div class="v">${maxSamples}<small>点</small></div><div class="d">累计每 2 分钟一采</div></div>
+    `;
+    document.getElementById('railSubs').innerHTML = `
+      <li><a class="on" href="#">🔥 跃升榜 <span class="n">${data.risers.length}</span></a></li>
+      <li><a href="#">❄️ 回落榜 <span class="n">${data.fallers.length}</span></a></li>
+      <li><a href="#">🆕 新上榜 <span class="n">${data.news.length}</span></a></li>`;
+
+    document.getElementById('risers').innerHTML = data.risers.length
+      ? data.risers.slice(0, 12).map(x => moveRow(x, 'up')).join('')
+      : `<div class="panel-b">${emptyState('本轮没有 ≥3 位的跃升', win === 'prev' ? '相邻两轮之间变化不足 3 位，属正常波动。' : '该口径下没有事件上升超过 3 位。')}</div>`;
+    document.getElementById('fallers').innerHTML = data.fallers.length
+      ? data.fallers.slice(0, 8).map(x => moveRow(x, 'down')).join('')
+      : `<div class="panel-b">${emptyState('本轮没有 ≥3 位的回落', '')}</div>`;
+    document.getElementById('news').innerHTML = data.news.length
+      ? data.news.slice(0, 8).map(x => `
+        <a class="row" href="topic.html?k=${encodeURIComponent(x.c.trendKey)}" style="grid-template-columns:minmax(0,1fr) 74px">
+          <div class="tk"><div class="t-title">${esc(x.c.title)} <span class="tier ${x.c.tier}">${x.c.tier}</span></div>
+            <div class="t-meta"><span class="tag" style="color:#a78bfa;border-color:rgba(167,139,250,.3);background:rgba(167,139,250,.08)">NEW</span> 空降 #${x.rank} · Heat ${one(x.c.score)}</div>
+          </div>
+          <div style="text-align:right;font-family:var(--mono);color:var(--rise)">#${x.c.rank}</div>
+        </a>`).join('')
+      : `<div class="panel-b">${emptyState('本轮没有新上榜', '所有主题都在上一轮出现过。')}</div>`;
+
+    document.getElementById('ladder').innerHTML = ladder(data);
+  }
+
+  document.querySelectorAll('[data-w]').forEach(a => a.onclick = (e) => {
+    e.preventDefault();
+    win = a.dataset.w;
+    document.querySelectorAll('[data-w]').forEach(x => x.classList.toggle('on', x === a));
+    render();
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

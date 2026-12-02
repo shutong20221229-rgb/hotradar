@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HotRadar · 全网热度主榜</title>
+<meta name="description" content="六平台事件级聚合，跨平台破圈探测与热度排名变化。">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<div id="app">
+  <main class="main">
+    <div class="page-head">
+      <div>
+        <h1>全网热度主榜</h1>
+        <div class="sub">六平台事件级聚合 · 归一化后排序 · 更新于 <span data-generated>—</span></div>
+      </div>
+      <div class="right">
+        <div class="seg desk-only-flex" id="viewSeg">
+          <button class="on" data-n="50">Top 50</button>
+          <button data-n="100">Top 100</button>
+          <button data-n="999">全部</button>
+        </div>
+        <a class="btn sm" href="changes.html">变化榜 →</a>
+      </div>
+    </div>
+
+    <div id="status"></div>
+
+    <div class="kpis" id="kpis"></div>
+
+    <div class="split">
+      <aside class="rail">
+        <h4>排序</h4>
+        <ul>
+          <li><a class="on" href="#" id="sortScore">综合热度 <span class="n" id="nAll">—</span></a></li>
+          <li><a href="changes.html">上升最快 <span class="n" id="nRise">—</span></a></li>
+          <li><a href="cross.html">跨平台共识 <span class="n" id="nCross">—</span></a></li>
+        </ul>
+        <h4>领域</h4>
+        <ul id="railDomains"></ul>
+        <h4>分层</h4>
+        <ul id="railTiers"></ul>
+        <div class="divider"></div>
+        <p class="note">Heat 为各平台公开榜单位次与热度值的归一化合成，<b style="color:#c9d1e0">非全网真实传播量</b>。单平台条目降权展示，避免局部热度冒充全网。</p>
+      </aside>
+
+      <div>
+        <div class="board-tabs" id="boardTabs">
+          <button class="on" data-f="all">综合榜 <span class="cnt" data-c="all">0</span></button>
+          <button data-f="breakout">破圈 ≥3 平台 <span class="cnt" data-c="breakout">0</span></button>
+          <button data-f="cross">跨平台 2 平台 <span class="cnt" data-c="cross">0</span></button>
+          <button data-f="single">平台独占 <span class="cnt" data-c="single">0</span></button>
+        </div>
+
+        <div class="panel section-gap">
+          <div class="panel-h">
+            <h3 id="boardTitle">综合热度榜</h3>
+            <span class="hint desk-only" id="boardHint">按 HeatScore 降序</span>
+            <div class="right"><span class="tag" id="boardCount">—</span></div>
+          </div>
+          <div class="panel-b flush" id="board"></div>
+        </div>
+
+        <div class="grid2 section-gap">
+          <div class="panel">
+            <div class="panel-h"><h3>今日破圈</h3><span class="hint">≥3 平台同时上榜</span></div>
+            <div class="panel-b" id="breakout"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-h"><h3>平台分歧</h3><span class="hint">共识度最低 = 最有解读价值</span></div>
+            <div class="panel-b" id="splitbox"></div>
+          </div>
+        </div>
+
+        <div class="foot">
+          <span id="footModel">HeatScore</span>
+          <span>采集口径与局限见 <a href="search.html" style="color:var(--ink-2)">数据说明</a></span>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="assets/app.js"></script>
+<script>
+(async function () {
+  await HR.load();
+  mount('主榜');
+
+  const s = HR.snap;
+  if (!HR.ok) {
+    document.getElementById('board').innerHTML = emptyState('暂无榜单数据', HR.error || '');
+    document.getElementById('status').innerHTML = failBanner();
+    return;
+  }
+  document.getElementById('status').innerHTML = statusBanner();
+
+  const st = s.stats, doms = s.domains || [];
+  const okP = s.platforms.filter(p => p.state === 'ok').length;
+  const breakoutRate = st.totalClusters ? (st.breakout / st.totalClusters * 100).toFixed(1) : '0.0';
+  const other = doms.find(d => d.id === 'other');
+
+  document.getElementById('kpis').innerHTML = `
+    <div class="kpi"><div class="k">事件簇总数</div><div class="v">${st.totalClusters}</div><div class="d">${st.totalItems} 条原始条目聚合</div></div>
+    <div class="kpi"><div class="k">破圈率</div><div class="v">${breakoutRate}%</div><div class="d">破圈 ${st.breakout} · 跨平台 ${st.cross}</div></div>
+    <div class="kpi"><div class="k">计算时延</div><div class="v">${s.buildMs}<small>ms</small></div><div class="d">单轮采集→出榜</div></div>
+    <div class="kpi"><div class="k">采集健康度</div><div class="v">${okP}/${st.platformsTotal}</div><div class="d ${okP < st.platformsTotal ? 'down' : ''}">${okP < st.platformsTotal ? '有平台缺失' : '全部平台正常'}</div></div>
+  `;
+
+  document.getElementById('nAll').textContent = st.totalClusters;
+  document.getElementById('nRise').textContent = String((s.changes && s.changes.risers || []).length).padStart(2, '0');
+  document.getElementById('nCross').textContent = st.breakout + st.cross;
+  document.getElementById('footModel').textContent = `${s.meta.scoreModel} · 覆盖 ${s.meta.weights.coverage * 100}% / 最佳项 ${s.meta.weights.best * 100}% / 位次均值 ${s.meta.weights.rankAvg * 100}% / 加权热度 ${s.meta.weights.hot * 100}%`;
+
+  document.getElementById('railDomains').innerHTML =
+    `<li><a href="domains.html">全部领域 <span class="n">${st.totalClusters}</span></a></li>` +
+    doms.filter(d => d.id !== 'other').slice(0, 8).map(d =>
+      `<li><a href="domains.html?d=${d.id}">${esc(d.name)} <span class="n">${d.count}</span></a></li>`).join('') +
+    (other ? `<li><a href="domains.html?d=other" style="color:#7c869b">${esc(other.name)} <span class="n">${other.count}</span></a></li>` : '');
+
+  document.getElementById('railTiers').innerHTML = ['S', 'A', 'B', 'C'].map(t =>
+    `<li><a href="#" data-tier="${t}">${t} 级 <span class="n">${st.byTier[t] || 0}</span></a></li>`).join('');
+
+  const counts = { all: st.totalClusters, breakout: st.breakout, cross: st.cross, single: st.single };
+  document.querySelectorAll('[data-c]').forEach(el => { el.textContent = counts[el.dataset.c] || 0; });
+
+  let filter = 'all', limit = 50, tier = null, query = '';
+
+  function render() {
+    let list = s.clusters.slice();
+    if (filter !== 'all') list = list.filter(c => c.bucket === filter);
+    if (tier) list = list.filter(c => c.tier === tier);
+    if (query) {
+      const q = query.toLowerCase();
+      list = list.filter(c => c.title.toLowerCase().includes(q) || (c.domainName || '').includes(query));
+    }
+    const total = list.length;
+    list = list.slice(0, limit);
+    const titles = { all: '综合热度榜', breakout: '破圈榜 · ≥3 平台', cross: '跨平台榜 · 2 平台', single: '平台独占榜' };
+    document.getElementById('boardTitle').textContent = titles[filter];
+    document.getElementById('boardCount').textContent = `${total} 条` + (total > limit ? ` · 显示前 ${limit}` : '');
+    document.getElementById('boardHint').textContent = filter === 'single'
+      ? '仅在单一平台上榜，热度可能来自该平台算法推动'
+      : '按 HeatScore 降序';
+    document.getElementById('board').innerHTML = total
+      ? boardHead() + list.map((c, i) => boardRow(c, { rank: i + 1 })).join('')
+      : emptyState('当前筛选无结果', '换一个榜单或领域筛选试试。');
+  }
+
+  document.querySelectorAll('#boardTabs button').forEach(b => b.onclick = () => {
+    filter = b.dataset.f;
+    document.querySelectorAll('#boardTabs button').forEach(x => x.classList.toggle('on', x === b));
+    render();
+  });
+  document.querySelectorAll('#viewSeg button').forEach(b => b.onclick = () => {
+    limit = Number(b.dataset.n);
+    document.querySelectorAll('#viewSeg button').forEach(x => x.classList.toggle('on', x === b));
+    render();
+  });
+  document.querySelectorAll('[data-tier]').forEach(a => a.onclick = (e) => {
+    e.preventDefault();
+    tier = tier === a.dataset.tier ? null : a.dataset.tier;
+    render();
+  });
+
+  // 破圈卡
+  const bo = s.clusters.filter(c => c.platformCount >= 3).slice(0, 4);
+  document.getElementById('breakout').innerHTML = bo.length ? bo.map(c => `
+    <div class="mini-item">
+      <div class="mini-num">${c.platformCount}<small>平台</small></div>
+      <div class="mini-body">
+        <a class="mini-title" href="topic.html?k=${encodeURIComponent(c.trendKey)}">${esc(c.title)}</a>
+        <div class="mini-meta">${c.platforms.map(p => pname(p.id) + ' #' + p.rank).join(' · ')}</div>
+      </div>
+    </div>`).join('') + `<a class="btn sm" href="cross.html" style="margin-top:12px;width:100%;justify-content:center">查看全部 ${st.breakout} 个破圈事件</a>`
+    : emptyState('暂无破圈事件', '本轮没有 3 个平台以上同时上榜的事件。');
+
+  // 分歧卡：σ 最大
+  const div = s.clusters.filter(c => c.consensus != null && c.platformCount >= 2)
+    .sort((a, b) => b.consensus - a.consensus).slice(0, 4);
+  document.getElementById('splitbox').innerHTML = div.length ? div.map(c => {
+    const hi = [...c.platforms].sort((a, b) => a.rank - b.rank)[0];
+    const lo = [...c.platforms].sort((a, b) => b.rank - a.rank)[0];
+    return `<div class="mini-item">
+      <div class="mini-body">
+        <div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline">
+          <a class="mini-title" href="topic.html?k=${encodeURIComponent(c.trendKey)}">${esc(c.title)}</a>
+          <span class="mini-sigma">σ ${one(c.consensus)}</span>
+        </div>
+        <div class="mini-meta">${pname(hi.id)} #${hi.rank} ↔ ${pname(lo.id)} #${lo.rank} · 一热一冷</div>
+      </div>
+    </div>`;
+  }).join('') : emptyState('暂无跨平台分歧数据', '需要至少两个平台同时上榜才能计算离散度。');
+
+  render();
+})();
+</script>
+</body>
+</html>

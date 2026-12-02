@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HotRadar · 领域矩阵</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<div id="app">
+  <main class="main">
+    <div class="page-head">
+      <div>
+        <h1>领域 · <span id="domTitle">全部</span></h1>
+        <div class="sub">跨平台统一坐标系 · 领域由我们定义，板块由平台定义</div>
+      </div>
+      <div class="right">
+        <div class="seg desk-only-flex" id="sortSeg">
+          <button class="on" data-sort="avgScore">热度</button>
+          <button data-sort="count">数量</button>
+          <button data-sort="breakout">破圈数</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="status"></div>
+
+    <div class="split">
+      <aside class="rail">
+        <h4>领域</h4>
+        <ul id="domainRail"></ul>
+        <div class="divider"></div>
+        <p class="note" id="otherNote"></p>
+      </aside>
+
+      <div>
+        <div class="kpis" id="kpis"></div>
+
+        <div class="panel">
+          <div class="panel-h">
+            <h3>领域 × 平台 覆盖矩阵</h3>
+            <span class="hint desk-only">数字为该平台在本领域的上榜条数</span>
+          </div>
+          <div class="panel-b">
+            <div class="matrix-wrap"><table class="matrix" id="matrix"></table></div>
+            <div style="font-size:11px;color:var(--muted);margin-top:10px">
+              读法：横向看谁在领跑，纵向看同一事件在哪些平台缺席。缺席本身就是信息——
+              <b style="color:#c9d1e0">单平台霸榜 = 局部热闹</b>。
+            </div>
+          </div>
+        </div>
+
+        <div class="panel section-gap">
+          <div class="panel-h">
+            <h3 id="listTitle">领域内主题簇</h3>
+            <span class="hint" id="listSub">按热度</span>
+            <div class="right"><span class="tag" id="listCount">—</span></div>
+          </div>
+          <div class="panel-b flush" id="domainList"></div>
+        </div>
+
+        <div class="panel section-gap">
+          <div class="panel-h"><h3>板块映射</h3><span class="hint">平台自带分类 vs 我们的领域</span></div>
+          <div class="panel-b">
+            <table class="tb" id="boardMap"></table>
+          </div>
+        </div>
+
+        <div class="foot">
+          <span>领域归类：标题关键词投票，命中权重按词长分级</span>
+          <span>未命中任何领域的条目保留为「综合其他」</span>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="assets/app.js"></script>
+<script>
+(async function () {
+  await HR.load();
+  mount('领域');
+  if (!HR.ok) {
+    document.getElementById('matrix').innerHTML = `<tr><td>${failBanner()}</td></tr>`;
+    return;
+  }
+  document.getElementById('status').innerHTML = statusBanner();
+
+  const s = HR.snap, st = s.stats;
+  const doms = s.domains.slice();
+  const other = doms.find(d => d.id === 'other');
+  const total = st.totalClusters;
+  const param = new URLSearchParams(location.search).get('d');
+
+  document.getElementById('otherNote').innerHTML =
+    `当前 <b style="color:${other && other.count / total > 0.4 ? '#ffb0a0' : '#3ddc97'}">${other ? (other.count / total * 100).toFixed(1) : 0}%</b> 落入「综合其他」（目标 &lt;40%）。` +
+    `${other && other.count / total < 0.4 ? ' 已达标。' : ' 需继续补词表。'}`;
+
+  /* 侧栏 */
+  document.getElementById('domainRail').innerHTML =
+    `<li><a href="domains.html" class="${!param ? 'on' : ''}">全部领域 <span class="n">${total}</span></a></li>` +
+    doms.map(d => `<li><a href="domains.html?d=${d.id}" class="${param === d.id ? 'on' : ''}" ${d.id === 'other' ? 'style="color:#7c869b"' : ''}>${esc(d.name)} <span class="n">${d.count}</span></a></li>`).join('');
+
+  const cur = param ? doms.find(d => d.id === param) : null;
+  document.getElementById('domTitle').textContent = cur ? cur.name : '全部';
+
+  const inDomain = cur ? s.clusters.filter(c => c.domain === cur.id) : s.clusters.slice();
+  const lead = {};
+  s.platforms.forEach(p => { lead[p.id] = 0; });
+  inDomain.forEach(c => c.platforms.forEach(p => { lead[p.id] = (lead[p.id] || 0) + 1; }));
+  const leadTop = Object.entries(lead).sort((a, b) => b[1] - a[1])[0];
+
+  document.getElementById('kpis').innerHTML = `
+    <div class="kpi"><div class="k">${cur ? '领域内主题' : '全部主题'}</div><div class="v">${inDomain.length}</div><div class="d">${cur ? '全部 ' + total + ' 簇' : '6 平台'}</div></div>
+    <div class="kpi"><div class="k">平均热度</div><div class="v">${inDomain.length ? one(inDomain.reduce((a, c) => a + c.score, 0) / inDomain.length) : '—'}</div><div class="d">全网均值 ${st.avgScore}</div></div>
+    <div class="kpi"><div class="k">跨平台事件</div><div class="v">${inDomain.filter(c => c.platformCount >= 2).length}</div><div class="d">破圈 ${inDomain.filter(c => c.platformCount >= 3).length}</div></div>
+    <div class="kpi"><div class="k">领跑平台</div><div class="v" style="font-size:17px">${leadTop && leadTop[1] ? pname(leadTop[0]) : '—'}</div><div class="d">${leadTop ? leadTop[1] + ' 条上榜' : '无数据'}</div></div>
+  `;
+
+  /* 矩阵：领域 × 平台，真实条数 */
+  const cols = cur ? [cur] : doms.filter(d => d.id !== 'other').concat(other ? [other] : []);
+  const counts = {};
+  s.platforms.forEach(p => { counts[p.id] = {}; cols.forEach(d => { counts[p.id][d.id] = 0; }); });
+  s.clusters.forEach(c => c.platforms.forEach(p => {
+    if (counts[p.id] && counts[p.id][c.domain] != null) counts[p.id][c.domain]++;
+  }));
+
+  const maxCell = Math.max(1, ...Object.values(counts).flatMap(r => Object.values(r)));
+  const cls = v => v === 0 ? 'c0' : v <= Math.max(1, maxCell * 0.2) ? 'c1' : v <= maxCell * 0.45 ? 'c2' : v <= maxCell * 0.7 ? 'c3' : 'c4';
+  document.getElementById('matrix').innerHTML =
+    `<tr><th>平台</th>${cols.map(d => `<th title="${esc(d.name)}">${esc(d.name.slice(0, 4))}</th>`).join('')}<th>合计</th></tr>` +
+    s.platforms.map(p => {
+      const row = cols.map(d => counts[p.id][d.id]);
+      const sum = row.reduce((a, b) => a + b, 0);
+      return `<tr><td>${esc(p.name)}</td>${row.map(v => `<td class="${cls(v)}"><b>${v || '·'}</b></td>`).join('')}<td style="color:var(--muted)">${sum}</td></tr>`;
+    }).join('') +
+    `<tr><td style="color:var(--muted)">合计</td>${cols.map(d => `<td style="color:var(--muted)">${counts ? s.platforms.reduce((a, p) => a + counts[p.id][d.id], 0) : 0}</td>`).join('')}<td style="color:var(--muted)">${inDomain.length}</td></tr>`;
+
+  /* 列表 */
+  let sortKey = 'score';
+  function renderList() {
+    let list = inDomain.slice();
+    const sorters = {
+      score: (a, b) => b.score - a.score,
+      count: (a, b) => b.platformCount - a.platformCount || b.score - a.score,
+      breakout: (a, b) => b.platformCount - a.platformCount || b.score - a.score,
+    };
+    list.sort(sorters[sortKey] || sorters.score);
+    document.getElementById('listCount').textContent = list.length + ' 条';
+    document.getElementById('listTitle').textContent = cur ? cur.name + ' · 主题簇' : '全部主题簇';
+    document.getElementById('domainList').innerHTML = list.length
+      ? boardHead() + list.slice(0, 60).map((c, i) => boardRow(c, { rank: i + 1 })).join('')
+      : emptyState('该领域暂无上榜主题', '换一个领域，或等待下一轮采集。');
+  }
+  document.querySelectorAll('#sortSeg button').forEach(b => b.onclick = () => {
+    sortKey = b.dataset.sort;
+    document.querySelectorAll('#sortSeg button').forEach(x => x.classList.toggle('on', x === b));
+    renderList();
+  });
+
+  /* 板块映射：平台侧分类 → 我们的领域（来自采集字段） */
+  const mapRows = [];
+  s.platformBoards.forEach(pb => {
+    const tally = new Map();
+    (pb.items || []).forEach(it => {
+      if (!domainCountsMatch(cur, it.domain)) return;
+      const k = it.domainName || '未知';
+      tally.set(k, (tally.get(k) || 0) + 1);
+    });
+    const top = [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2);
+    mapRows.push(`<tr><td>${esc(pb.name)}</td>
+      <td>${top.length ? top.map(t => esc(t[0])).join(' / ') : '<span style="color:var(--muted)">—</span>'}</td>
+      <td><span class="tag dom">${esc(cur ? cur.name : '全部')}</span></td>
+      <td style="font-family:var(--mono)">${(pb.items || []).filter(it => domainCountsMatch(cur, it.domain)).length}</td></tr>`);
+  });
+  function domainCountsMatch(d, id) { return !d || d.id === id; }
+  document.getElementById('boardMap').innerHTML =
+    `<tr><th>平台</th><th>本领域条目主要归类</th><th>映射到</th><th>条数</th></tr>` + mapRows.join('');
+
+  renderList();
+})();
+</script>
+</body>
+</html>

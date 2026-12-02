@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HotRadar · 搜索</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<div id="app">
+  <main class="main">
+    <div class="search-hero">
+      <div class="search-big">
+        <span style="color:var(--muted)">⌕</span>
+        <input id="q" placeholder="搜主题 / 领域 / 平台" autofocus autocomplete="off">
+        <button class="btn sm primary" id="go">搜索</button>
+      </div>
+      <div id="sugg"></div>
+      <div style="display:flex;gap:6px;margin-top:12px;align-items:center;flex-wrap:wrap;font-size:11.5px;color:var(--muted)" id="hots"></div>
+    </div>
+
+    <div id="status"></div>
+
+    <div class="split">
+      <aside class="rail">
+        <h4>结果类型</h4>
+        <ul id="railTypes"></ul>
+        <h4>数据说明</h4>
+        <ul>
+          <li><a href="index.html">主榜 <span class="n">↗</span></a></li>
+          <li><a href="cross.html">跨平台 <span class="n">↗</span></a></li>
+          <li><a href="domains.html">领域 <span class="n">↗</span></a></li>
+        </ul>
+        <div class="divider"></div>
+        <p class="note">搜索结果按<b style="color:#c9d1e0">主题簇</b>归并，不按单条内容罗列。同一事件在多个平台的内容只出现一次，并列出各平台位次。</p>
+      </aside>
+      <div id="results"></div>
+    </div>
+  </main>
+</div>
+<script src="assets/app.js"></script>
+<script>
+(async function () {
+  await HR.load();
+  mount('搜索');
+  if (!HR.ok) {
+    document.getElementById('results').innerHTML = failBanner() + emptyState('暂无数据', '');
+    return;
+  }
+  document.getElementById('status').innerHTML = statusBanner();
+
+  const s = HR.snap;
+  const qEl = document.getElementById('q');
+  const input = new URLSearchParams(location.search).get('q') || '';
+  qEl.value = input;
+
+  const mark = (text, q) => {
+    if (!q) return esc(text);
+    const i = text.toLowerCase().indexOf(q.toLowerCase());
+    if (i < 0) return esc(text);
+    return esc(text.slice(0, i)) + '<mark>' + esc(text.slice(i, i + q.length)) + '</mark>' + esc(text.slice(i + q.length));
+  };
+
+  function search(q) {
+    const lq = q.trim().toLowerCase();
+    if (!lq) return { clusters: [], domains: [], items: [] };
+    const clusters = s.clusters.filter(c =>
+      c.title.toLowerCase().includes(lq) || (c.domainName || '').includes(lq));
+    const domains = s.domains.filter(d => d.name.includes(lq) || d.id.includes(lq));
+    const items = [];
+    s.platformBoards.forEach(pb => (pb.items || []).forEach(it => {
+      if (it.title.toLowerCase().includes(lq)) items.push({ ...it, platform: pb.id, platformName: pb.name });
+    }));
+    return { clusters, domains, items };
+  }
+
+  function renderSuggest(q) {
+    const el = document.getElementById('sugg');
+    if (!q) {
+      const top = s.clusters.slice(0, 4);
+      el.innerHTML = `<div class="panel" style="margin-top:10px"><div class="panel-b" style="padding:8px"><div class="sugg">
+        ${top.map(c => `<a href="topic.html?k=${encodeURIComponent(c.trendKey)}"><span class="ic">◉</span><span>${esc(c.title)}</span><span class="r">#${c.rank} · ${one(c.score)}</span></a>`).join('')}
+      </div></div></div>`;
+      return;
+    }
+    const r = search(q);
+    const rows = [];
+    r.clusters.slice(0, 4).forEach(c => rows.push(
+      `<a href="topic.html?k=${encodeURIComponent(c.trendKey)}"><span class="ic">◉</span><span>${mark(c.title, q)}</span><span class="r">#${c.rank} · ${one(c.score)}</span></a>`));
+    r.domains.slice(0, 2).forEach(d => rows.push(
+      `<a href="domains.html?d=${d.id}"><span class="ic">▦</span><span>领域：${esc(d.name)}</span><span class="r">${d.count} 条</span></a>`));
+    el.innerHTML = rows.length
+      ? `<div class="panel" style="margin-top:10px"><div class="panel-b" style="padding:8px"><div class="sugg">${rows.join('')}</div></div></div>`
+      : '';
+  }
+
+  function renderResults(q) {
+    const r = search(q);
+    const box = document.getElementById('results');
+    document.getElementById('railTypes').innerHTML = `
+      <li><a class="on" href="#">全部 <span class="n">${r.clusters.length + r.domains.length + r.items.length}</span></a></li>
+      <li><a href="#">主题簇 <span class="n">${r.clusters.length}</span></a></li>
+      <li><a href="#">领域 <span class="n">${r.domains.length}</span></a></li>
+      <li><a href="#">平台条目 <span class="n">${r.items.length}</span></a></li>`;
+
+    if (!q) {
+      box.innerHTML = emptyState('输入关键词开始搜索', '可以搜主题标题、领域名，或某个平台上的具体条目。');
+      return;
+    }
+    if (!r.clusters.length && !r.domains.length && !r.items.length) {
+      box.innerHTML = emptyState(`没有找到「${q}」`, '榜单每轮更新，可以换个说法，或去领域页浏览。');
+      return;
+    }
+
+    let html = '';
+    if (r.clusters.length) {
+      html += `<div class="result"><h5>主题簇 · ${r.clusters.length}</h5>` + r.clusters.slice(0, 20).map(c => `
+        <a class="res-item" href="topic.html?k=${encodeURIComponent(c.trendKey)}" style="display:block">
+          <div class="t">${mark(c.title, q)}</div>
+          <div class="m">
+            <span class="tier ${c.tier}">${c.tier}</span>
+            <span class="tag ${c.platformCount >= 3 ? 'breakout' : c.platformCount === 2 ? 'cross' : 'solo'}">${c.platformCount} 平台</span>
+            <span>${esc(c.domainName)}</span><span>Heat ${one(c.score)}</span>
+            ${c.consensus != null ? `<span>σ ${one(c.consensus)}</span>` : ''}
+          </div>
+          <div class="plats" style="margin-top:8px">${platChips(c.platforms, 6)}</div>
+        </a>`).join('') + `</div>`;
+    }
+    if (r.domains.length) {
+      html += `<div class="result"><h5>领域 · ${r.domains.length}</h5>` + r.domains.map(d => `
+        <a class="res-item" href="domains.html?d=${d.id}" style="display:block">
+          <div class="t">${mark(d.name, q)}</div>
+          <div class="m"><span>${d.count} 个主题簇</span><span>平均 Heat ${one(d.avgScore)}</span><span>破圈 ${d.breakout}</span></div>
+        </a>`).join('') + `</div>`;
+    }
+    if (r.items.length) {
+      html += `<div class="result"><h5>平台条目 · ${r.items.length}</h5>` + r.items.slice(0, 25).map(it => `
+        <a class="res-item" href="${esc(it.url || '#')}" target="_blank" rel="noopener" style="display:block">
+          <div class="t">${mark(it.title, q)}</div>
+          <div class="m">
+            <span class="pl"><i style="background:${pcolor(it.platform)}"></i>${esc(it.platformName)} #${it.rank}</span>
+            ${it.hot ? `<span>${fmt(it.hot)}</span>` : it.hotText ? `<span>${esc(it.hotText)}</span>` : ''}
+            <span>${esc(it.domainName)}</span>
+          </div>
+        </a>`).join('') + (r.items.length > 25 ? `<div style="padding:12px 0;font-size:12px;color:var(--muted)">还有 ${r.items.length - 25} 条条目，可用更精确的关键词缩小范围。</div>` : '') + `</div>`;
+    }
+    box.innerHTML = html;
+  }
+
+  const hots = s.clusters.slice(0, 5).map(c => c.title.slice(0, 8));
+  document.getElementById('hots').innerHTML = `<span>热门：</span>` + hots.map(t =>
+    `<button class="chip sm" data-q="${esc(t)}">${esc(t)}</button>`).join('');
+
+  let timer = null;
+  qEl.oninput = () => {
+    const q = qEl.value.trim();
+    renderSuggest(q);
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      renderResults(q);
+      const url = new URL(location);
+      if (q) url.searchParams.set('q', q); else url.searchParams.delete('q');
+      history.replaceState(null, '', url);
+    }, 120);
+  };
+  qEl.onkeydown = (e) => { if (e.key === 'Enter') renderResults(qEl.value.trim()); };
+  document.getElementById('go').onclick = () => renderResults(qEl.value.trim());
+  document.querySelectorAll('[data-q]').forEach(b => b.onclick = () => {
+    qEl.value = b.dataset.q;
+    qEl.dispatchEvent(new Event('input'));
+    renderResults(b.dataset.q);
+  });
+
+  renderSuggest(input);
+  renderResults(input);
+})();
+</script>
+</body>
+</html>

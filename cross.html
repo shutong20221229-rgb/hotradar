@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HotRadar · 跨平台相似话题榜</title>
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<div id="app">
+  <main class="main">
+    <div class="page-head">
+      <div>
+        <h1>跨平台相似话题</h1>
+        <div class="sub">同一事件在多平台被合并后的排名 · 先按覆盖平台数，再按 HeatScore</div>
+      </div>
+      <div class="right">
+        <div class="seg desk-only-flex" id="seg">
+          <button class="on" data-f="all">全部</button>
+          <button data-f="breakout">≥3 平台</button>
+          <button data-f="cross">双平台</button>
+        </div>
+        <button class="btn sm" id="toDivergence">平台分歧榜</button>
+      </div>
+    </div>
+
+    <div id="status"></div>
+    <div class="kpis" id="kpis"></div>
+
+    <div class="split">
+      <aside class="rail">
+        <h4>按平台组合</h4>
+        <ul id="combos"></ul>
+        <h4>按共识度</h4>
+        <ul>
+          <li><a href="#" data-sigma="strong">共识强 σ&lt;5 <span class="n" id="nStrong">0</span></a></li>
+          <li><a href="#" data-sigma="weak">分歧大 σ&gt;15 <span class="n" id="nWeak">0</span></a></li>
+        </ul>
+        <div class="divider"></div>
+        <p class="note"><b style="color:#c9d1e0">σ（consensus）</b> = 各平台位次标准差。越小共识越强；越大＝平台间分歧，往往是最有传播力的选题。</p>
+      </aside>
+
+      <div>
+        <div class="panel section-gap">
+          <div class="panel-h">
+            <h3 id="listTitle">跨平台事件</h3>
+            <span class="hint desk-only">点击进入主题详情看排名曲线</span>
+            <div class="right"><span class="tag" id="listCount">—</span></div>
+          </div>
+          <div class="panel-b flush" id="crosslist"></div>
+        </div>
+
+        <div class="panel section-gap" id="divPanel">
+          <div class="panel-h">
+            <h3>平台分歧榜 Top 5</h3>
+            <span class="hint">同一个事件，两个平台温差极大</span>
+          </div>
+          <div class="panel-b flush" id="divergence"></div>
+        </div>
+
+        <div class="foot">
+          <span>合并规则：字符二元组 + 最长公共子串，相似度阈值 0.42</span>
+          <span>单平台条目不合并且独立存在</span>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+<script src="assets/app.js"></script>
+<script>
+(async function () {
+  await HR.load();
+  mount('跨平台');
+  if (!HR.ok) {
+    document.getElementById('crosslist').innerHTML = failBanner() + emptyState('暂无数据', '');
+    return;
+  }
+  document.getElementById('status').innerHTML = statusBanner();
+
+  const s = HR.snap, st = s.stats;
+  const multi = s.clusters.filter(c => c.platformCount >= 2);
+  const strong = multi.filter(c => c.consensus != null && c.consensus < 5);
+  const weak = multi.filter(c => c.consensus != null && c.consensus > 15);
+
+  document.getElementById('kpis').innerHTML = `
+    <div class="kpi"><div class="k">跨平台事件</div><div class="v">${multi.length}</div><div class="d">占全部 ${st.totalClusters} 簇的 ${(multi.length / st.totalClusters * 100).toFixed(1)}%</div></div>
+    <div class="kpi"><div class="k">破圈 ≥3 平台</div><div class="v">${st.breakout}</div><div class="d">真跨平台扩散</div></div>
+    <div class="kpi"><div class="k">高共识 σ&lt;5</div><div class="v">${strong.length}</div><div class="d up">各平台位次一致</div></div>
+    <div class="kpi"><div class="k">高分歧 σ&gt;15</div><div class="v">${weak.length}</div><div class="d down">一热一冷，解读价值高</div></div>
+  `;
+
+  /* 平台组合统计（真实计数） */
+  const combos = new Map();
+  multi.forEach(c => {
+    const k = c.platforms.map(p => p.id).sort().join('+');
+    combos.set(k, (combos.get(k) || 0) + 1);
+  });
+  const comboTops = [...combos.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6);
+  document.getElementById('combos').innerHTML =
+    `<li><a class="on" href="#" data-combo="">全部组合 <span class="n">${multi.length}</span></a></li>` +
+    comboTops.map(([k, n]) =>
+      `<li><a href="#" data-combo="${k}">${k.split('+').map(pname).join(' + ')} <span class="n">${n}</span></a></li>`).join('');
+  document.getElementById('nStrong').textContent = strong.length;
+  document.getElementById('nWeak').textContent = weak.length;
+
+  let f = 'all', combo = '', sigma = '';
+
+  function render() {
+    let list = multi.slice();
+    if (f !== 'all') list = list.filter(c => c.bucket === f);
+    if (combo) list = list.filter(c => c.platforms.map(p => p.id).sort().join('+') === combo);
+    if (sigma === 'strong') list = list.filter(c => c.consensus != null && c.consensus < 5);
+    if (sigma === 'weak') list = list.filter(c => c.consensus != null && c.consensus > 15);
+    list.sort((a, b) => b.platformCount - a.platformCount || b.score - a.score);
+
+    document.getElementById('listTitle').textContent = f === 'breakout' ? '破圈事件 · ≥3 平台' : f === 'cross' ? '双平台事件' : '跨平台事件';
+    document.getElementById('listCount').textContent = list.length + ' 条';
+    document.getElementById('crosslist').innerHTML = list.length ? list.map(c => `
+      <a class="row" href="topic.html?k=${encodeURIComponent(c.trendKey)}">
+        <div class="rank">${c.rank}</div>
+        <div class="tk">
+          <div class="t-title">${esc(c.title)} <span class="tier ${c.tier}">${c.tier}</span></div>
+          <div class="t-meta">${esc(c.domainName)} · ${c.platformCount} 平台${c.consensus != null ? ` · σ ${one(c.consensus)}` : ''}</div>
+        </div>
+        <div class="plats">${platChips(c.platforms, 6)}</div>
+        <div class="c-trend">${sparkSVG(HR.points(c.trendKey).map(p => p.r), '#ff8a3d')}</div>
+        <div class="score">${one(c.score)}</div>
+        <div class="c-delta">${deltaHTML(c)}</div>
+      </a>`).join('')
+      : emptyState('该组合暂无事件', '换一个平台组合或口径看看。');
+  }
+
+  document.querySelectorAll('#seg button').forEach(b => b.onclick = () => {
+    f = b.dataset.f;
+    document.querySelectorAll('#seg button').forEach(x => x.classList.toggle('on', x === b));
+    render();
+  });
+  document.querySelectorAll('[data-combo]').forEach(a => a.onclick = (e) => {
+    e.preventDefault();
+    combo = a.dataset.combo;
+    document.querySelectorAll('[data-combo]').forEach(x => x.classList.toggle('on', x === a));
+    render();
+  });
+  document.querySelectorAll('[data-sigma]').forEach(a => a.onclick = (e) => {
+    e.preventDefault();
+    sigma = sigma === a.dataset.sigma ? '' : a.dataset.sigma;
+    document.querySelectorAll('[data-sigma]').forEach(x => x.classList.toggle('on', x === a && sigma));
+    render();
+  });
+  document.getElementById('toDivergence').onclick = () =>
+    document.getElementById('divPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  /* 分歧榜 */
+  const div = weak.slice().sort((a, b) => b.consensus - a.consensus).slice(0, 5);
+  document.getElementById('divergence').innerHTML = div.length ? `
+    <table class="tb">
+      <tr><th>事件</th><th>热的一侧</th><th>冷的一侧</th><th style="text-align:right">σ</th></tr>
+      ${div.map(c => {
+        const hi = [...c.platforms].sort((a, b) => a.rank - b.rank)[0];
+        const lo = [...c.platforms].sort((a, b) => b.rank - a.rank)[0];
+        return `<tr>
+          <td><a href="topic.html?k=${encodeURIComponent(c.trendKey)}">${esc(c.title)}</a></td>
+          <td><span class="pl"><i style="background:${hi.color}"></i>${pname(hi.id)} #${hi.rank}</span></td>
+          <td><span class="pl"><i style="background:${lo.color}"></i>${pname(lo.id)} #${lo.rank}</span></td>
+          <td style="text-align:right;font-family:var(--mono);color:#c2a86a">${one(c.consensus)}</td>
+        </tr>`;
+      }).join('')}
+    </table>` : `<div class="panel-b">${emptyState('暂无高分歧事件', '所有跨平台事件的 σ 都低于 15，说明各平台判断一致。')}</div>`;
+
+  render();
+})();
+</script>
+</body>
+</html>
