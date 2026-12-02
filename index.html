@@ -59,7 +59,7 @@
           <div class="panel-h">
             <h3 id="boardTitle">综合热度榜</h3>
             <span class="hint desk-only" id="boardHint">按 HeatScore 降序</span>
-            <div class="right"><span class="tag" id="boardCount">—</span></div>
+            <div class="right"><span class="count-badge" id="boardCount">—</span></div>
           </div>
           <div class="panel-b flush" id="board"></div>
         </div>
@@ -77,6 +77,8 @@
 
         <div class="foot">
           <span id="footModel">HeatScore</span>
+          <!-- 移动端隐藏了侧栏合规声明，这里补一份，避免口径丢失 -->
+          <span class="mob-only" style="color:var(--muted)">Heat 为公开榜单位次与热度值归一化合成，非全网真实传播量。</span>
           <span>采集口径与局限见 <a href="search.html" style="color:var(--ink-2)">数据说明</a></span>
         </div>
       </div>

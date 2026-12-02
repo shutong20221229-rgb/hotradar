@@ -118,8 +118,8 @@ function tierTag(t) {
 }
 function deltaHTML(c) {
   const d = c.deltaPrev;
-  if (c.samples < 2) return '<span class="delta flat">—</span>';
-  if (d === 0) return '<span class="delta flat">0</span>';
+  if (c.samples < 2) return '<span class="delta na" title="采样不足，暂无基线">—</span>';
+  if (d === 0) return '<span class="delta flat" title="与上一轮持平">0</span>';
   const up = d > 0;
   return `<span class="delta ${up ? 'up' : 'down'}">${up ? '▲' : '▼'}${Math.abs(d)}</span>`;
 }
@@ -128,10 +128,12 @@ function platChips(plats, max) {
   if (!list.length) return '<span class="pl">—</span>';
   return list.map((p) => `<span class="pl"><i style="background:${p.color || pcolor(p.id)}"></i>${pname(p.id).replace('哔哩哔哩', 'B站').replace('今日头条', '头条')}<b style="opacity:.75;margin-left:2px">#${p.rank}</b></span>`).join('');
 }
+/* 类名必须与 app.css 的定义一致：breakout / cross / solo
+   历史上首页输出过 break / dom（无对应样式），已统一，CSS 侧保留别名兜底 */
 function bucketTag(c) {
-  if (c.platformCount >= 3) return '<span class="tag break">破圈</span>';
+  if (c.platformCount >= 3) return '<span class="tag breakout">破圈</span>';
   if (c.platformCount === 2) return '<span class="tag cross">跨平台</span>';
-  return '<span class="tag dom">平台独占</span>';
+  return '<span class="tag solo">平台独占</span>';
 }
 
 function boardRow(c, opt = {}) {

@@ -56,7 +56,7 @@
           <div class="panel-h">
             <h3 id="listTitle">领域内主题簇</h3>
             <span class="hint" id="listSub">按热度</span>
-            <div class="right"><span class="tag" id="listCount">—</span></div>
+            <div class="right"><span class="count-badge" id="listCount">—</span></div>
           </div>
           <div class="panel-b flush" id="domainList"></div>
         </div>
@@ -171,7 +171,7 @@
     const top = [...tally.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2);
     mapRows.push(`<tr><td>${esc(pb.name)}</td>
       <td>${top.length ? top.map(t => esc(t[0])).join(' / ') : '<span style="color:var(--muted)">—</span>'}</td>
-      <td><span class="tag dom">${esc(cur ? cur.name : '全部')}</span></td>
+      <td><span class="tag">${esc(cur ? cur.name : '全部')}</span></td>
       <td style="font-family:var(--mono)">${(pb.items || []).filter(it => domainCountsMatch(cur, it.domain)).length}</td></tr>`);
   });
   function domainCountsMatch(d, id) { return !d || d.id === id; }

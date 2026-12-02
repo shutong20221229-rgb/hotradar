@@ -133,9 +133,14 @@ body.m #app{max-width:390px;border-left:1px solid var(--line);border-right:1px s
 .tier.B{background:rgba(77,184,255,.13);color:#8fd0ff;box-shadow:inset 0 0 0 1px rgba(77,184,255,.28)}
 .tier.C{background:rgba(139,148,167,.13);color:#a7b0c2;box-shadow:inset 0 0 0 1px rgba(139,148,167,.24)}
 .tag{font-size:10.5px;padding:1px 6px;border-radius:4px;border:1px solid var(--line);color:var(--muted)}
-.tag.breakout{color:#ffb0a0;border-color:rgba(255,91,46,.35);background:rgba(255,91,46,.1)}
+/* 计数徽标：与分层标签语义分开，避免 P0-1 修好后误串色 */
+.count-badge{font-family:var(--mono);font-size:10.5px;padding:1px 7px;border-radius:4px;
+  border:1px solid var(--line);color:var(--muted);background:transparent;white-space:nowrap}
+.tag.breakout,.tag.break{color:#ffb0a0;border-color:rgba(255,91,46,.35);background:rgba(255,91,46,.1)}
 .tag.cross{color:#9fd2ff;border-color:rgba(77,184,255,.3);background:rgba(77,184,255,.08)}
 .tag.solo{color:#9aa3b5;border-color:var(--line);background:var(--surface-2)}
+/* 兼容：历史产物里出现过 .tag.dom（平台独占）与 .tag.break（破圈） */
+.tag.dom{color:#9aa3b5;border-color:var(--line);background:var(--surface-2)}
 .tag.weak{color:#c2a86a;border-color:rgba(194,168,106,.3);background:rgba(194,168,106,.08)}
 
 .plats{display:flex;gap:4px;flex-wrap:wrap}
@@ -147,7 +152,10 @@ body.m #app{max-width:390px;border-left:1px solid var(--line);border-right:1px s
 .spark{height:26px;width:100%;display:block;overflow:visible}
 .score{font-family:var(--mono);font-size:14px;font-weight:600;text-align:right}
 .delta{font-family:var(--mono);font-size:12px;text-align:right;white-space:nowrap}
-.delta.up{color:var(--rise)}.delta.down{color:var(--fall)}.delta.flat{color:var(--muted)}
+.delta.up{color:var(--rise)}.delta.down{color:var(--fall)}
+.delta.flat{color:#7d8798}
+/* na = 无基线（采样不足），与 flat（持平）在权重上拉开 */
+.delta.na{color:#4a5265;font-size:11px}
 .delta.new{color:var(--violet);font-size:10px;letter-spacing:.4px}
 
 /* ---------- kpi strip ---------- */
@@ -250,6 +258,8 @@ body.m #app{max-width:390px;border-left:1px solid var(--line);border-right:1px s
 /* ---------- misc ---------- */
 .note{border-left:2px solid var(--hot);padding:2px 0 2px 12px;color:var(--muted);font-size:11.5px;line-height:1.6}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+/* 详情页双主轴：宽屏 1.55:1，窄屏由容器查询降为单列；不写内联样式 */
+.grid2-hero{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px}
 .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 .section-gap{margin-top:22px}
 .divider{height:1px;background:var(--line);margin:18px 0}
@@ -281,8 +291,10 @@ body.m .tabbar svg{width:19px;height:19px}
 /* ============ container queries ============ */
 @container (max-width:1079px){
   .split{grid-template-columns:1fr}
-  .rail{position:static;display:flex;gap:8px;overflow-x:auto;min-width:0;padding-bottom:4px;margin-bottom:4px}
+  .rail{position:static;display:flex;flex-wrap:nowrap;gap:8px;overflow-x:auto;min-width:0;padding-bottom:4px;margin-bottom:4px}
   .rail h4{display:none}
+  /* 注释块与分隔线不是胶囊，留在 flex 里会被压成 38px 宽 × 500px 高的竖条，把榜单顶出首屏 */
+  .rail .note,.rail .divider{display:none}
   .rail ul{flex-direction:row;gap:6px}
   .rail li a{padding:5px 11px;border:1px solid var(--line);border-radius:100px;white-space:nowrap}
   .rail li a .n{display:none}
@@ -291,6 +303,7 @@ body.m .tabbar svg{width:19px;height:19px}
   .head-row,.row{grid-template-columns:34px minmax(0,1fr) 112px 66px 52px}
   .head-row .c-score,.row .score{display:none}
   .grid2{grid-template-columns:1fr}
+  .grid2-hero{grid-template-columns:minmax(0,1fr)}
   .grid3{grid-template-columns:1fr}
 }
 
@@ -345,6 +358,9 @@ body.m .tabbar svg{width:19px;height:19px}
   .bar-list .bl{grid-template-columns:56px minmax(0,1fr) 40px}
 
   .matrix th,.matrix td{padding:6px 5px;font-size:11px}
+  /* 20 列在 390px 下即使 sticky 也读不动：只保留前 7 域 + 合计列 */
+  .matrix th:nth-child(n+9):not(:last-child),
+  .matrix td:nth-child(n+9):not(:last-child){display:none}
   .cell{width:26px;height:22px;font-size:10px}
   .tb th:nth-child(3),.tb td:nth-child(3){display:none}
 

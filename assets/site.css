@@ -109,3 +109,10 @@
   .board-tabs{gap:5px}
   .board-tabs a,.board-tabs button{padding:6px 11px;font-size:12px}
 }
+
+/* 布局兜底：site.css 后加载且容器查询不增加特异性，
+   本文件上文第 43 行声明的 .detail-head 双栏会压掉 app.css 的单列规则。
+   凡是布局类选择器在本文件重声明后，必须在此补回小屏覆盖。 */
+@container (max-width:1079px){
+  .detail-head{grid-template-columns:minmax(0,1fr)}
+}
